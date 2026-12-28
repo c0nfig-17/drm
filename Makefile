@@ -1,11 +1,12 @@
 # DRM-Forge — tareas de conveniencia
 PY ?= python3
 
-.PHONY: help test demo lib example panel doctor clean
+.PHONY: help test test-win demo lib example panel doctor clean
 
 help:
 	@echo "DRM-Forge"
-	@echo "  make test      batería de integración (compila, empaqueta, ejecuta)"
+	@echo "  make test      batería de integración Linux (compila, empaqueta, ejecuta)"
+	@echo "  make test-win  batería Windows (cross-compila, AEAD/hash/parsing, sin ejecutar PE)"
 	@echo "  make demo      demo end-to-end (build-demo/)"
 	@echo "  make lib       build directo de libdrmrt (config por defecto)"
 	@echo "  make example   compila examples/hello.c -> build-demo/agente"
@@ -15,6 +16,9 @@ help:
 
 test:
 	$(PY) tests/run_tests.py
+
+test-win:
+	$(PY) tests/run_tests_win.py
 
 demo:
 	./examples/demo.sh

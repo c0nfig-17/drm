@@ -32,8 +32,21 @@ function riskClass(r){ return r === "alto" ? "high" : r === "medio" ? "med" : "l
 
 function renderControls() {
   const root = $("#controls"); root.innerHTML = "";
+  CFG.target = CFG.target || "linux";
+
+  // selector de plataforma objetivo
+  const bar = el("div", "targetbar");
+  bar.appendChild(el("span", "targetlbl", "Plataforma objetivo:"));
+  ["windows", "linux"].forEach(t => {
+    const b = el("button", "tbtn" + (CFG.target === t ? " active" : ""), t);
+    b.onclick = () => { if (CFG.target !== t) { CFG.target = t; markDirty(); renderControls(); } };
+    bar.appendChild(b);
+  });
+  root.appendChild(bar);
+
   const groups = {};
-  CATALOG.forEach(c => { (groups[c.group] = groups[c.group] || []).push(c); });
+  CATALOG.filter(c => c.platform === CFG.target)
+         .forEach(c => { (groups[c.group] = groups[c.group] || []).push(c); });
   Object.entries(groups).forEach(([gname, ctrls]) => {
     const g = el("div", "group");
     g.appendChild(el("h2", null, gname));

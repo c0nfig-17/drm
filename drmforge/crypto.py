@@ -75,6 +75,58 @@ def chacha20_xor(key: bytes, nonce: bytes, data: bytes, counter: int = 0) -> byt
     return bytes(out)
 
 
+def _clamp_r(r: int) -> int:
+    return r & 0x0FFFFFFC0FFFFFFC0FFFFFFC0FFFFFFF
+
+
+def _poly1305_mac(msg: bytes, key: bytes) -> bytes:
+    """Poly1305 (RFC 8439). key = 32 bytes (r||s)."""
+    r = _clamp_r(int.from_bytes(key[:16], "little"))
+    s = int.from_bytes(key[16:32], "little")
+    p = (1 << 130) - 5
+    acc = 0
+    for i in range(0, len(msg), 16):
+        block = msg[i:i + 16]
+        n = int.from_bytes(block + b"\x01", "little")
+        acc = ((acc + n) * r) % p
+    acc = (acc + s) % (1 << 128)
+    return acc.to_bytes(16, "little")
+
+
+def _pad16(x: bytes) -> bytes:
+    rem = len(x) % 16
+    return b"\x00" * (16 - rem) if rem else b""
+
+
+def _poly1305_key_gen(key: bytes, nonce: bytes) -> bytes:
+    # bloque 0 de ChaCha20 sobre 32 ceros -> clave de un solo uso
+    return chacha20_xor(key, nonce, b"\x00" * 32, counter=0)
+
+
+def aead_encrypt(key: bytes, nonce: bytes, plaintext: bytes,
+                 aad: bytes = b"") -> tuple[bytes, bytes]:
+    """ChaCha20-Poly1305 AEAD (RFC 8439). Devuelve (ciphertext, tag16)."""
+    otk = _poly1305_key_gen(key, nonce)
+    ct = chacha20_xor(key, nonce, plaintext, counter=1)
+    mac_data = (aad + _pad16(aad) + ct + _pad16(ct)
+                + len(aad).to_bytes(8, "little") + len(ct).to_bytes(8, "little"))
+    tag = _poly1305_mac(mac_data, otk)
+    return ct, tag
+
+
+def aead_decrypt(key: bytes, nonce: bytes, ciphertext: bytes, tag: bytes,
+                 aad: bytes = b"") -> bytes | None:
+    """Verifica el tag y descifra. Devuelve el plaintext o None si falla el MAC."""
+    otk = _poly1305_key_gen(key, nonce)
+    mac_data = (aad + _pad16(aad) + ciphertext + _pad16(ciphertext)
+                + len(aad).to_bytes(8, "little") + len(ciphertext).to_bytes(8, "little"))
+    expected = _poly1305_mac(mac_data, otk)
+    import hmac as _hmac
+    if not _hmac.compare_digest(expected, tag):
+        return None
+    return chacha20_xor(key, nonce, ciphertext, counter=1)
+
+
 def random_key() -> bytes:
     return os.urandom(32)
 

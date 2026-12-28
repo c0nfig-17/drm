@@ -6,11 +6,15 @@ un *pipeline* de capas de protección configurables (cifrado + loader anti-debug
 ofuscación estática, integridad, protección continua en proceso) y produce un
 binario protegido **equivalente en funcionalidad**.
 
-> ⚠️ **Alcance actual:** implementación de referencia para **Linux ELF x86-64**.
-> La arquitectura (config, panel, logging, pipeline, cripto, conceptos
-> anti-debug) es portable; el *loader* y los detalles ELF son específicos de SO.
-> Para Windows (PE) habría que añadir un backend de *loader* (el ~80% se
-> reaprovecha). Ver [docs/arquitectura.md](docs/arquitectura.md).
+> ⚠️ **Alcance actual:** dos backends — **Linux ELF x86-64** y **Windows PE
+> x86-64** (`.exe`, y `.bin` que sea PE). El backend Windows cross-compila con
+> mingw-w64 y añade endurecimiento extra: **AEAD** (ChaCha20-Poly1305),
+> **resolución de APIs por hash** (sin IAT ni nombres de técnicas) y suite
+> anti-debug específica de Windows. Ver **[docs/windows.md](docs/windows.md)**.
+>
+> 🪟 **Nota de validación (Windows):** el PE se cross-compila e inspecciona aquí,
+> pero **se ejecuta y valida en Windows real**. La lógica portable (AEAD, hashes,
+> unwrap, *parsing* PE) está probada automáticamente; ver `tests/windows/`.
 
 > 🔐 **Honestidad primero:** esto **eleva el coste** del reversing, no lo hace
 > imposible. Un atacante decidido puede volcar desde memoria o *hookear*
@@ -39,11 +43,29 @@ binario protegido **equivalente en funcionalidad**.
 Ambas se gobiernan con **un solo `drm.yaml`**, comparten **el mismo formato de
 log** y respetan el modo **`audit` vs `enforce`**.
 
+## Windows (PE) — resumen rápido
+
+```bash
+# toolchain: apt install mingw-w64   (comprueba con: ./drm doctor)
+./drm init --target windows -o drm.win.yaml --project mi-agente
+./drm protect -i agente.exe -o agente.protegido.exe -c drm.win.yaml
+./drm verify  -i agente.protegido.exe          # fugas + IAT (no ejecuta PE)
+# opcional: protección continua link-time (requiere su código fuente)
+./drm genlib-win -o libdrmrt_win.a -c drm.win.yaml
+# opcional: blob .bin que NO es un PE -> dato cifrado + API de unwrap
+./drm protect-data -i datos.bin -o datos.drmc --key-out datos.key --emit-unwrap unwrap/
+```
+
+Qué aporta frente a Linux, y cómo validarlo en Windows real:
+**[docs/windows.md](docs/windows.md)**. La validación funcional/anti-debug en
+Windows está en **[tests/windows/](tests/windows/)**.
+
 ## Requisitos
 
 - Linux x86-64, `gcc` o `clang`, `binutils` (`objcopy`, `strip`, `ar`).
+- Para el backend Windows: `mingw-w64` (`x86_64-w64-mingw32-gcc`, `-objcopy`, `-ar`).
 - Python 3.9+ con `PyYAML`.
-- (Opcional) `strace` para las pruebas de bloqueo.
+- (Opcional) `strace` para las pruebas de bloqueo (solo Linux).
 
 Comprueba tu entorno:
 

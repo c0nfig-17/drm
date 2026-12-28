@@ -104,3 +104,14 @@ int DRM_GUARD validar_licencia(const char *k) { /* ... */ }
 
 Cuanto más de tu lógica crítica pongas en `drmf_text`, más cubre la
 auto-integridad (a cambio de más coste por tick al hashear una región mayor).
+
+---
+
+## Controles Windows (PE)
+
+El backend Windows tiene su propio juego de controles (prefijo `win.`), que
+`drm catalog --target windows` lista. Resumen y detalle de arquitectura en
+[windows.md](windows.md): suite anti-debug específica de Windows (PEB,
+NtQueryInformationProcess, DR, etc.), descifrado **AEAD**, resolución de **APIs
+por hash** (sin IAT), y la librería de runtime `libdrmrt_win.a`. Comparten el
+mismo `drm.yaml`, modos `audit`/`enforce` y acciones `refuse`/`exit`/`delayed`.

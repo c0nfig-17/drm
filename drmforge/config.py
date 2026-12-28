@@ -37,6 +37,24 @@ RISK_LOW, RISK_MED, RISK_HIGH = "bajo", "medio", "alto"
 COMP_STUB = "stub"        # loader del packer (pre-ejecución)
 COMP_POST = "post"        # transformación del binario (build-time)
 COMP_RUNTIME = "runtime"  # libdrmrt, en proceso y continuo
+# Equivalentes para Windows (componentes distintos para que cada backend solo
+# recorra los suyos).
+COMP_WIN_STUB = "win_stub"
+COMP_WIN_POST = "win_post"
+COMP_WIN_RUNTIME = "win_runtime"
+
+PLAT_LINUX = "linux"
+PLAT_WINDOWS = "windows"
+
+# Identificadores de módulo del loader Windows (DEBEN coincidir con win_common.h)
+WMOD = {
+    "isdebuggerpresent": 1, "peb_beingdebugged": 2, "ntglobalflag": 3,
+    "checkremote": 4, "ntq_debugport": 5, "ntq_debugflags": 6,
+    "ntq_debugobject": 7, "hardware_bp": 8, "timing": 9, "module_scan": 10,
+    "integrity_payload": 11, "self_checksum": 12,
+    "debugger_poll": 13, "self_integrity": 14, "hardware_bp_poll": 15,
+    "thread_watchdog": 16,
+}
 
 
 @dataclass
@@ -62,6 +80,8 @@ class Control:
     default_enabled: bool = True
     default_mode: str = "enforce"
     default_action: str = "refuse"
+    platform: str = PLAT_LINUX
+    win_module: int = 0  # id WMOD_* para controles del loader Windows
 
     def default_entry(self) -> dict[str, Any]:
         entry: dict[str, Any] = {"enabled": self.default_enabled}
@@ -78,6 +98,7 @@ class Control:
         return {
             "id": self.id,
             "component": self.component,
+            "platform": self.platform,
             "group": self.group,
             "title": self.title,
             "desc": self.desc,
@@ -240,6 +261,214 @@ CATALOG: list[Control] = [
         actions=("exit", "delayed"),
         default_mode="audit", default_action="delayed",
     ),
+
+    # ======================================================================
+    # WINDOWS — loader del packer (pre-descifrado)
+    # ======================================================================
+    Control(
+        id="win.anti_debug.isdebuggerpresent", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["isdebuggerpresent"],
+        group="Anti-debug (loader Windows)", title="IsDebuggerPresent",
+        desc="Llama a kernel32!IsDebuggerPresent (resuelta por hash, sin dejar "
+             "el nombre ni en la IAT). Detecta un depurador en el propio proceso.",
+        risk=RISK_LOW,
+        notes="Muy barato. Un atacante puede parchear el flag del PEB; por eso "
+              "se combina con la lectura directa del PEB.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="enforce", default_action="refuse",
+    ),
+    Control(
+        id="win.anti_debug.peb_beingdebugged", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["peb_beingdebugged"],
+        group="Anti-debug (loader Windows)", title="PEB.BeingDebugged (directo)",
+        desc="Lee PEB->BeingDebugged directamente vía gs:[0x60], sin pasar por "
+             "ninguna API (no hookeable a nivel de API).",
+        risk=RISK_LOW,
+        notes="Complemento de IsDebuggerPresent: si la API está hookeada para "
+              "mentir, esta lectura directa sigue detectando.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="enforce", default_action="refuse",
+    ),
+    Control(
+        id="win.anti_debug.ntglobalflag", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["ntglobalflag"],
+        group="Anti-debug (loader Windows)", title="NtGlobalFlag",
+        desc="Comprueba los flags de heap (0x70) en PEB->NtGlobalFlag que el "
+             "cargador activa cuando el proceso nace bajo un depurador.",
+        risk=RISK_LOW,
+        notes="Fiable al arranque. Evadible si se lanza y luego se adjunta.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="enforce", default_action="refuse",
+    ),
+    Control(
+        id="win.anti_debug.checkremotedebugger", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["checkremote"],
+        group="Anti-debug (loader Windows)", title="CheckRemoteDebuggerPresent",
+        desc="Usa CheckRemoteDebuggerPresent sobre el propio proceso (API "
+             "resuelta por hash).",
+        risk=RISK_LOW,
+        notes="Internamente consulta ProcessDebugPort. Barato y fiable.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="enforce", default_action="refuse",
+    ),
+    Control(
+        id="win.anti_debug.ntq_debugport", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["ntq_debugport"],
+        group="Anti-debug (loader Windows)", title="NtQueryInformationProcess · DebugPort",
+        desc="Consulta ProcessDebugPort (7). Un puerto != 0 indica depurador.",
+        risk=RISK_LOW,
+        notes="Directo a ntdll (no forwardeado). Difícil de falsear sin hookear "
+              "ntdll.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="enforce", default_action="refuse",
+    ),
+    Control(
+        id="win.anti_debug.ntq_debugflags", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["ntq_debugflags"],
+        group="Anti-debug (loader Windows)", title="NtQueryInformationProcess · DebugFlags",
+        desc="Consulta ProcessDebugFlags (0x1f). Valor 0 indica depurador.",
+        risk=RISK_LOW, notes="Complementa a DebugPort y DebugObjectHandle.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="enforce", default_action="refuse",
+    ),
+    Control(
+        id="win.anti_debug.ntq_debugobject", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["ntq_debugobject"],
+        group="Anti-debug (loader Windows)", title="NtQueryInformationProcess · DebugObjectHandle",
+        desc="Consulta ProcessDebugObjectHandle (0x1e). Un handle != 0 indica "
+             "un objeto de depuración asociado.",
+        risk=RISK_LOW, notes="De las señales más fiables en Windows moderno.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="enforce", default_action="refuse",
+    ),
+    Control(
+        id="win.anti_debug.hardware_bp", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["hardware_bp"],
+        group="Anti-debug (loader Windows)", title="Breakpoints hardware (DR0-DR7)",
+        desc="Lee el contexto del hilo (NtGetContextThread) y comprueba los "
+             "registros de depuración DR0-DR3/DR7.",
+        risk=RISK_MED,
+        notes="Detecta breakpoints hardware que el escaneo de 0xCC no ve. Sin "
+              "falsos positivos razonables.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="enforce", default_action="refuse",
+    ),
+    Control(
+        id="win.anti_debug.timing_rdtsc", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["timing"],
+        group="Anti-debug (loader Windows)", title="Timing (RDTSC)",
+        desc="Toma el mínimo de varias lecturas RDTSC consecutivas; un "
+             "single-step dispara el umbral.",
+        risk=RISK_MED,
+        notes="Puede dar falsos positivos bajo mucha carga. Empezar en audit.",
+        actions=("refuse", "exit", "delayed"),
+        default_enabled=False, default_mode="audit", default_action="delayed",
+    ),
+    Control(
+        id="win.anti_debug.module_scan", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["module_scan"],
+        group="Anti-debug (loader Windows)", title="Escaneo de DLLs de instrumentación",
+        desc="Recorre los módulos cargados (PEB) buscando inyecciones de "
+             "instrumentación tipo Frida. El patrón va ofuscado (XOR) en el binario.",
+        risk=RISK_MED,
+        notes="Detecta inyección dinámica. NO es anti-VM. Señal complementaria, "
+              "evadible renombrando el módulo.",
+        actions=("refuse", "exit", "delayed"),
+        default_mode="audit", default_action="delayed",
+    ),
+    Control(
+        id="win.integrity_payload", component=COMP_WIN_STUB,
+        platform=PLAT_WINDOWS, win_module=WMOD["integrity_payload"],
+        group="Integridad (loader Windows)", title="Descifrado autenticado (AEAD)",
+        desc="El payload se cifra con ChaCha20-Poly1305. El loader verifica el "
+             "tag Poly1305 antes de ejecutar: clave errónea o un solo bit "
+             "manipulado abortan sin ejecutar nada.",
+        risk=RISK_LOW,
+        notes="Inherente al contenedor (siempre activo). Sustituye al SHA-256 "
+              "no autenticado con una garantía criptográfica.",
+        supports_mode=False, supports_action=False,
+        default_enabled=True,
+    ),
+
+    # ======================================================================
+    # WINDOWS — endurecimiento en build
+    # ======================================================================
+    Control(
+        id="win.harden.hide_imports", component=COMP_WIN_POST,
+        platform=PLAT_WINDOWS,
+        group="Endurecimiento estático (Windows)", title="Resolución de APIs por hash",
+        desc="El loader resuelve ntdll/kernel32 recorriendo el PEB y la tabla "
+             "de exports por hash ror13, sin nombres de API ni IAT visible.",
+        risk=RISK_LOW,
+        notes="Siempre activo en el loader. Oculta las técnicas anti-debug a un "
+              "'strings'/análisis de imports.",
+        supports_mode=False, supports_action=False, default_enabled=True,
+    ),
+    Control(
+        id="win.harden.string_encrypt", component=COMP_WIN_POST,
+        platform=PLAT_WINDOWS,
+        group="Endurecimiento estático (Windows)", title="Cifrado de literales",
+        desc="Los literales sensibles (p.ej. el patrón de instrumentación) se "
+             "almacenan XOR-ofuscados y se descifran en pila al usarse.",
+        risk=RISK_LOW, notes="Evita fugas por 'strings'. Siempre activo.",
+        supports_mode=False, supports_action=False, default_enabled=True,
+    ),
+    Control(
+        id="win.post.strip", component=COMP_WIN_POST, platform=PLAT_WINDOWS,
+        group="Endurecimiento estático (Windows)", title="Strip del loader",
+        desc="Elimina símbolos y metadatos del loader PE final. El payload ya "
+             "va cifrado.",
+        risk=RISK_LOW, notes="Sin impacto en ejecución.",
+        supports_mode=False, supports_action=False, default_enabled=True,
+    ),
+
+    # ======================================================================
+    # WINDOWS — runtime continuo (libdrmrt-win, link-time)
+    # ======================================================================
+    Control(
+        id="win.runtime.debugger_poll", component=COMP_WIN_RUNTIME,
+        platform=PLAT_WINDOWS, win_module=WMOD["debugger_poll"],
+        group="Runtime continuo (Windows)", title="Vigilancia periódica de depurador",
+        desc="Un hilo revisa periódicamente las señales anti-debug para detectar "
+             "un depurador adjuntado DESPUÉS del arranque.",
+        risk=RISK_MED,
+        notes="Requiere enlazar libdrmrt-win. Coste de un hilo dormido.",
+        actions=("exit", "delayed"),
+        params=[Param("interval_ms", 1500, "Periodo de sondeo (ms).")],
+        default_mode="enforce", default_action="exit",
+    ),
+    Control(
+        id="win.runtime.self_integrity", component=COMP_WIN_RUNTIME,
+        platform=PLAT_WINDOWS, win_module=WMOD["self_integrity"],
+        group="Runtime continuo (Windows)", title="Auto-integridad de código en RAM",
+        desc="Toma una huella del código protegido al inicio y la revisa "
+             "periódicamente para detectar parcheo en caliente (hooks inline).",
+        risk=RISK_HIGH,
+        notes="Delicado: incompatible con código auto-modificante. Validar en "
+              "audit.",
+        actions=("exit", "delayed"),
+        default_mode="enforce", default_action="delayed",
+    ),
+    Control(
+        id="win.runtime.hardware_bp_poll", component=COMP_WIN_RUNTIME,
+        platform=PLAT_WINDOWS, win_module=WMOD["hardware_bp_poll"],
+        group="Runtime continuo (Windows)", title="Vigilancia de breakpoints hardware",
+        desc="Revisa periódicamente los registros DR en busca de breakpoints "
+             "hardware colocados tras el arranque.",
+        risk=RISK_MED, notes="Complementa el chequeo único del loader.",
+        actions=("exit", "delayed"),
+        default_mode="audit", default_action="delayed",
+    ),
+    Control(
+        id="win.runtime.thread_watchdog", component=COMP_WIN_RUNTIME,
+        platform=PLAT_WINDOWS, win_module=WMOD["thread_watchdog"],
+        group="Runtime continuo (Windows)", title="Watchdog del hilo de protección",
+        desc="Un segundo hilo comprueba que el hilo de vigilancia sigue vivo, "
+             "para detectar que un atacante lo haya suspendido o matado.",
+        risk=RISK_MED, notes="Defensa frente a 'matar el hilo de seguridad'.",
+        actions=("exit", "delayed"),
+        default_mode="audit", default_action="delayed",
+    ),
 ]
 
 CATALOG_BY_ID = {c.id: c for c in CATALOG}
@@ -248,12 +477,25 @@ CATALOG_BY_ID = {c.id: c for c in CATALOG}
 # --------------------------------------------------------------------------
 # Configuración por defecto y carga
 # --------------------------------------------------------------------------
-def default_config(project: str = "mi-proyecto") -> dict[str, Any]:
+TARGETS = ("linux", "windows")
+WIN_RUN_MODES = ("tempfile", "memory", "memory_then_tempfile")
+
+
+def default_config(project: str = "mi-proyecto", target: str = "linux") -> dict[str, Any]:
     return {
         "version": CONFIG_VERSION,
         "project": project,
+        "target": target,            # linux | windows
         "defaults": {"mode": "enforce"},
         "output": {"suffix": ".protected"},
+        "windows": {
+            # Cómo ejecuta el loader el payload descifrado:
+            #   tempfile              -> escribe a %TEMP%, CreateProcess (fiable)
+            #   memory                -> mapeo manual en memoria (sin disco)
+            #   memory_then_tempfile  -> intenta memoria; si el montaje falla, temp
+            "run_mode": "tempfile",
+            "cc": "x86_64-w64-mingw32-gcc",
+        },
         "log": {
             "build": {"enabled": True, "path": "build.drmlog.json", "console": True},
             "runtime": {
@@ -314,6 +556,13 @@ def validate(cfg: dict[str, Any]) -> list[str]:
     if dmode not in MODES:
         problems.append(f"defaults.mode invalido: {dmode!r} (usar {MODES})")
 
+    target = cfg.get("target", "linux")
+    if target not in TARGETS:
+        problems.append(f"target invalido: {target!r} (usar {TARGETS})")
+    rm = cfg.get("windows", {}).get("run_mode")
+    if rm is not None and rm not in WIN_RUN_MODES:
+        problems.append(f"windows.run_mode invalido: {rm!r} (usar {WIN_RUN_MODES})")
+
     cipher = cfg.get("packer", {}).get("cipher")
     if cipher not in ("chacha20",):
         problems.append(f"packer.cipher no soportado: {cipher!r}")
@@ -347,14 +596,17 @@ def validate(cfg: dict[str, Any]) -> list[str]:
     return problems
 
 
-def enabled_controls(cfg: dict[str, Any], component: str | None = None) -> list[tuple[Control, dict]]:
-    """Lista de (Control, entry) activados, opcionalmente filtrada por componente."""
+def enabled_controls(cfg: dict[str, Any], component: str | None = None,
+                     platform: str | None = None) -> list[tuple[Control, dict]]:
+    """Lista de (Control, entry) activados, filtrable por componente/plataforma."""
     out = []
     for cid, entry in cfg.get("controls", {}).items():
         ctrl = CATALOG_BY_ID.get(cid)
         if not ctrl or not entry.get("enabled"):
             continue
         if component and ctrl.component != component:
+            continue
+        if platform and ctrl.platform != platform:
             continue
         out.append((ctrl, entry))
     return out
@@ -365,5 +617,6 @@ def effective_mode(cfg: dict[str, Any], entry: dict[str, Any]) -> str:
     return entry.get("mode") or cfg.get("defaults", {}).get("mode", "enforce")
 
 
-def catalog_public() -> list[dict[str, Any]]:
-    return [c.to_public() for c in CATALOG]
+def catalog_public(platform: str | None = None) -> list[dict[str, Any]]:
+    return [c.to_public() for c in CATALOG
+            if platform is None or c.platform == platform]

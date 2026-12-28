@@ -12,6 +12,7 @@ from typing import Any
 
 from . import config as cfgmod
 from .layers import pack as packlayer
+from .layers import pack_win as packwinlayer
 from .layers import strip as striplayer
 from .logging_util import BuildLogger, STATUS_FAILED, STATUS_OK, STATUS_SKIPPED
 
@@ -39,16 +40,22 @@ def protect(input_path: str, output_path: str, cfg: dict[str, Any],
         tmp_created = True
     os.makedirs(build_dir, exist_ok=True)
 
+    target = cfg.get("target", "linux")
     info: dict[str, Any] = {}
     try:
-        if cfg.get("packer", {}).get("enabled", True):
-            info = packlayer.pack(input_path, output_path, cfg, log, build_dir)
+        if target == "windows":
+            # El packer Windows cross-compila con mingw y hace el strip él mismo
+            # (-s). No aplica la capa strip de Linux (ELF) ni chmod.
+            info = packwinlayer.pack_windows(input_path, output_path, cfg, log, build_dir)
         else:
-            shutil.copy2(input_path, output_path)
-            log.event("pack", "empaquetar", STATUS_SKIPPED,
-                      "packer desactivado; copia directa del binario")
-        striplayer.strip(output_path, cfg, log)
-        os.chmod(output_path, 0o755)
+            if cfg.get("packer", {}).get("enabled", True):
+                info = packlayer.pack(input_path, output_path, cfg, log, build_dir)
+            else:
+                shutil.copy2(input_path, output_path)
+                log.event("pack", "empaquetar", STATUS_SKIPPED,
+                          "packer desactivado; copia directa del binario")
+            striplayer.strip(output_path, cfg, log)
+            os.chmod(output_path, 0o755)
     finally:
         if tmp_created:
             shutil.rmtree(build_dir, ignore_errors=True)

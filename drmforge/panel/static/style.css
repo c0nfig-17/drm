@@ -87,3 +87,10 @@ td.v{font-family:ui-monospace,monospace}
 .mono{font-family:ui-monospace,monospace}
 .empty{color:var(--muted);padding:20px;text-align:center}
 .doc-ok{color:var(--ok)} .doc-no{color:var(--err)} .doc-opt{color:var(--warn)}
+
+/* selector de plataforma objetivo (Windows / Linux) */
+.targetbar { display:flex; align-items:center; gap:8px; margin:4px 0 16px; }
+.targetlbl { color:#9aa4b2; font-size:13px; }
+.tbtn { background:#1b2230; color:#cdd6e4; border:1px solid #2b3446;
+        border-radius:6px; padding:5px 14px; cursor:pointer; text-transform:capitalize; }
+.tbtn.active { background:#2563eb; border-color:#2563eb; color:#fff; font-weight:600; }

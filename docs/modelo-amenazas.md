@@ -76,3 +76,15 @@ Para lo verdaderamente valioso (el "algoritmo propietario" de tu amigo):
 
 DRM-Forge hace bien su parte (capas 0 y 1, y estorba a la 2). No le pidas que
 sustituya a una arquitectura con lo crítico en servidor.
+
+---
+
+## Nota Windows (PE)
+
+El backend Windows eleva el listón respecto a Linux en dos puntos del modelo:
+la **capa 1** usa descifrado **autenticado (AEAD)** —un parcheo del payload se
+detecta criptográficamente, no por heurística— y las técnicas anti-debug **no
+se pueden enumerar** leyendo la IAT ni con `strings` (APIs resueltas por hash).
+Aun así sigue siendo DRM *offline*: la clave es recuperable y el proceso puede
+volcarse tras el descifrado (sobre todo en `run_mode: tempfile`). Sigue valiendo
+la regla de oro: lo crítico, en servidor. Ver [windows.md](windows.md).

@@ -18,6 +18,16 @@ python3 -m drmforge protect -i MiApp.exe -o MiApp.protegido.exe -c drm.yaml
 Para producción, pon `log.runtime.enabled: false` (modo silencioso) en `drm.yaml`
 y vuelve a proteger: así el binario no filtra nada por `strings`.
 
+### Atajo: validación estática en una orden (en tu propia máquina)
+
+```bash
+scripts/validar_exe.sh MiApp.exe
+```
+
+Empaqueta en silencioso, pasa `verify` (fugas + IAT) y demuestra que el payload
+descifrado es **byte a byte idéntico** al original. Tu `.exe` no sale de tu
+equipo. No ejecuta el PE (eso es el paso siguiente, en Windows).
+
 ## Validación funcional (en Windows)
 
 Copia `MiApp.exe`, `MiApp.protegido.exe` y `validar.ps1` a la máquina Windows:

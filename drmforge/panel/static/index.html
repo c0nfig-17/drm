@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DRM-Forge · panel</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">◆</span>
+    <div>
+      <div class="title">DRM-Forge</div>
+      <div class="subtitle">protección de binarios C/ELF</div>
+    </div>
+  </div>
+  <div class="topfields">
+    <label>Proyecto <input id="project" type="text" spellcheck="false"></label>
+    <label>Modo por defecto
+      <select id="defaultMode"></select>
+    </label>
+    <button id="saveBtn" class="primary">Guardar config</button>
+  </div>
+  <div id="status" class="status"></div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="controls">Controles</button>
+  <button class="tab" data-tab="build">Build</button>
+  <button class="tab" data-tab="logs">Logs</button>
+  <button class="tab" data-tab="env">Entorno</button>
+</nav>
+
+<main>
+  <!-- CONTROLES -->
+  <section id="tab-controls" class="panel active">
+    <p class="hint">Activa/desactiva cada control. En <b>audit</b> solo se registra en el log (no interfiere); en <b>enforce</b> actúa según su reacción. Empieza en audit, valida con los logs, y pasa a enforce lo que no dé falsos positivos.</p>
+    <div id="controls"></div>
+  </section>
+
+  <!-- BUILD -->
+  <section id="tab-build" class="panel">
+    <div class="card">
+      <h3>Proteger un binario (packer)</h3>
+      <div class="row">
+        <label class="grow">Binario de entrada
+          <input id="protIn" type="text" placeholder="/ruta/al/binario-compilado">
+        </label>
+        <label class="grow">Salida
+          <input id="protOut" type="text" placeholder="(por defecto: entrada + .protected)">
+        </label>
+        <button id="protectBtn" class="primary">Proteger</button>
+      </div>
+      <p class="hint">Guarda primero la config si la has cambiado. Usa la config actual del fichero.</p>
+    </div>
+    <div class="card">
+      <h3>Generar libdrmrt (protección continua)</h3>
+      <div class="row">
+        <label class="grow">Salida (.a)
+          <input id="libOut" type="text" value="libdrmrt.a">
+        </label>
+        <button id="genlibBtn">Generar</button>
+      </div>
+    </div>
+    <div id="buildResult"></div>
+  </section>
+
+  <!-- LOGS -->
+  <section id="tab-logs" class="panel">
+    <div class="card">
+      <div class="row">
+        <label class="grow">Ruta del log
+          <input id="logPath" type="text" placeholder="build.drmlog.json  o  runtime.jsonl (vacío = log de build de la config)">
+        </label>
+        <label>Tipo
+          <select id="logKind"><option value="build">build</option><option value="runtime">runtime</option></select>
+        </label>
+        <button id="loadLogBtn">Cargar</button>
+      </div>
+    </div>
+    <div id="logSummary"></div>
+    <div id="logTable"></div>
+  </section>
+
+  <!-- ENTORNO -->
+  <section id="tab-env" class="panel">
+    <div class="card"><h3>Toolchain</h3><div id="doctor">cargando…</div></div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

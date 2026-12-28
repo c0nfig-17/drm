@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Wrapper de DRM-Forge: ejecuta la CLI sin necesidad de instalar nada.
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 -c "import sys; sys.path.insert(0, '$DIR'); from drmforge.cli import main; sys.exit(main())" "$@"

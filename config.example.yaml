@@ -1,0 +1,63 @@
+version: 1
+project: mi-proyecto
+defaults:
+  mode: enforce
+output:
+  suffix: .protected
+log:
+  build:
+    enabled: true
+    path: build.drmlog.json
+    console: true
+  runtime:
+    enabled: true
+    sink: stderr
+    path: ''
+    level: info
+packer:
+  enabled: true
+  cipher: chacha20
+  key_strategy: embedded
+  key_env_var: DRMF_KEY
+  decoy_exit: 1
+controls:
+  packer.anti_debug.ptrace_self:
+    enabled: true
+    mode: enforce
+    action: refuse
+  packer.anti_debug.tracerpid:
+    enabled: true
+    mode: enforce
+    action: refuse
+  packer.anti_debug.timing_rdtsc:
+    enabled: false
+    mode: audit
+    action: delayed
+  packer.anti_debug.parent_check:
+    enabled: true
+    mode: audit
+    action: delayed
+  packer.anti_debug.env_ldpreload:
+    enabled: true
+    mode: enforce
+    action: refuse
+  packer.integrity_payload:
+    enabled: true
+    mode: enforce
+    action: refuse
+  post.strip:
+    enabled: true
+    strip_section_headers: false
+  runtime.tracerpid_poll:
+    enabled: true
+    mode: enforce
+    action: exit
+    interval_ms: 1500
+  runtime.self_integrity:
+    enabled: true
+    mode: enforce
+    action: delayed
+  runtime.breakpoint_scan:
+    enabled: true
+    mode: audit
+    action: delayed

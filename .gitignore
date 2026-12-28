@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Artefactos de build del toolkit
+build-demo/
+build.drmlog.json
+*.drmlog.json
+*.protected
+
+# libdrmrt (artefactos)
+runtime/build/
+runtime/libdrmrt.a
+libdrmrt.a
+drmrt.h.out
+
+# objetos y archivos C intermedios
+*.o
+*.a
+
+# sistema
+.DS_Store

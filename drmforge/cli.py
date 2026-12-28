@@ -21,8 +21,34 @@ from .logging_util import BuildLogger
 from .version import NAME, __version__
 
 
+def _enable_ansi() -> bool:
+    """Habilita secuencias ANSI en la consola de Windows (VT processing).
+
+    Devuelve True si el color es utilizable. En Windows Terminal y PowerShell
+    moderno funciona; en CMD antiguo sin soporte VT devuelve False y la salida
+    sale sin color (legible igualmente). En Linux/macOS siempre True.
+    """
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        ENABLE_VT = 0x0004
+        for handle in (-11, -12):  # STDOUT, STDERR
+            h = k.GetStdHandle(handle)
+            mode = ctypes.c_uint32()
+            if k.GetConsoleMode(h, ctypes.byref(mode)):
+                k.SetConsoleMode(h, mode.value | ENABLE_VT)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+_COLOR_OK = _enable_ansi()
+
+
 def _c(s: str, code: str) -> str:
-    return f"\033[{code}m{s}\033[0m" if sys.stderr.isatty() else s
+    return f"\033[{code}m{s}\033[0m" if (_COLOR_OK and sys.stderr.isatty()) else s
 
 
 # --------------------------------------------------------------------------
@@ -86,21 +112,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"  arquitectura ELF64 x86-64: "
           f"{_c('sí', '32') if toolchain.host_is_elf64_x86_64() else _c('NO (solo soportado x86-64)', '31')}")
 
-    print(_c("\n  toolchain Windows (cross, mingw-w64):", "1"))
-    win_cc = "x86_64-w64-mingw32-gcc"
-    win_oc = "x86_64-w64-mingw32-objcopy"
+    print(_c("\n  toolchain Windows (mingw-w64: cross en Linux o NATIVO en Windows):", "1"))
+    win_cc, win_oc, win_ar = toolchain.resolve_windows_tools()
     win_ok = toolchain.have(win_cc) and toolchain.have(win_oc)
-    for t in (win_cc, win_oc):
+    for label, t in (("compilador", win_cc), ("objcopy", win_oc), ("ar", win_ar)):
         if toolchain.have(t):
-            print(f"  {_c('OK', '32')}  {t}")
+            print(f"  {_c('OK', '32')}  {label}: {t}")
         else:
-            print(f"  {_c('FALTA', '31')}  {t}  (apt install mingw-w64)")
-    print(_c("  nota: aquí se cross-compila/inspecciona el PE, pero no se "
-             "EJECUTA (sin Windows). La validación final va en Windows real.", "90"))
+            print(f"  {_c('FALTA', '31')}  {label}: {t}")
+    if not win_ok:
+        import platform as _p
+        if _p.system() == "Windows":
+            print(_c("  instala un mingw-w64 nativo (WinLibs o w64devkit) y añade su "
+                     "carpeta bin al PATH.", "33"))
+        else:
+            print(_c("  apt install mingw-w64  (o el equivalente de tu distro)", "33"))
+    print(_c("  nota: en Linux se cross-compila/inspecciona el PE pero no se EJECUTA; "
+             "en Windows nativo sí puedes ejecutarlo tras protegerlo.", "90"))
     print()
     print("estado Linux  :", _c("listo", "32") if ok else _c("faltan críticas", "31"))
     print("estado Windows:", _c("listo para 'protect --target windows'", "32")
-          if win_ok else _c("falta mingw-w64", "31"))
+          if win_ok else _c("falta toolchain mingw-w64", "31"))
     return 0 if ok else 2
 
 
@@ -161,9 +193,9 @@ def _verify_pe(path: str, data: bytes) -> None:
     else:
         print(f"fugas     : {_c('ninguna', '32')} (sin nombres de técnicas en claro)")
 
-    # 2) imports (IAT) vía objdump de mingw, si está
-    objdump = "x86_64-w64-mingw32-objdump"
-    if toolchain.have(objdump):
+    # 2) imports (IAT) vía objdump (cross o nativo), si está
+    objdump = toolchain.find_windows_objdump()
+    if objdump:
         r = subprocess.run([objdump, "-p", path], capture_output=True, text=True)
         dlls = [ln.split(":", 1)[1].strip() for ln in r.stdout.splitlines()
                 if "DLL Name:" in ln]
@@ -326,9 +358,10 @@ def cmd_genlib_win(args: argparse.Namespace) -> int:
     out_dir = os.path.dirname(os.path.abspath(args.output)) or "."
     name = os.path.basename(args.output)
     stem = name[3:-2] if name.startswith("lib") and name.endswith(".a") else name
+    link_cc, _oc, _ar = toolchain.resolve_windows_tools(cfg.get("windows", {}))
     print(_c("\nenlaza el binario de tu compañero (con su toolchain mingw):", "1"),
           file=sys.stderr)
-    print(f"    x86_64-w64-mingw32-gcc miapp.c -I{inc_dir} "
+    print(f"    {link_cc} miapp.c -I{inc_dir} "
           f"-Wl,--whole-archive -L{out_dir} -l{stem} -Wl,--no-whole-archive -o miapp.exe",
           file=sys.stderr)
     print(_c("  o llama a drm_wrt_init() al inicio de main() y enlaza normal.", "90"),

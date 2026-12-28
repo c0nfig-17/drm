@@ -54,6 +54,53 @@ def objcopy_binary_to_object(bin_path: str, obj_path: str) -> None:
          "-B", "i386:x86-64", base, out_base], cwd=cwd)
 
 
+def companion_tool(cc: str, tool: str) -> str:
+    """Deriva el nombre de una herramienta hermana del compilador.
+
+    Funciona tanto con el cross de Linux ('x86_64-w64-mingw32-gcc' ->
+    'x86_64-w64-mingw32-objcopy') como con el toolchain NATIVO de Windows
+    ('gcc' -> 'objcopy', o 'C:\\winlibs\\bin\\gcc.exe' -> '...\\objcopy.exe').
+    """
+    d, base = os.path.split(cc)
+    exe = ".exe" if base.lower().endswith(".exe") else ""
+    stem = base[:-4] if exe else base
+    for suf in ("g++", "gcc", "clang", "cc"):
+        if stem.endswith(suf):
+            stem = stem[:-len(suf)] + tool
+            break
+    else:
+        stem = tool
+    name = stem + exe
+    return os.path.join(d, name) if d else name
+
+
+def resolve_windows_tools(win_cfg: dict | None = None) -> tuple[str, str, str]:
+    """Devuelve (cc, objcopy, ar) para el backend Windows, con autodetección.
+
+    Prioridad: lo que diga el config; si el 'cc' configurado no está en el PATH,
+    se cae al 'gcc' nativo (WinLibs/w64devkit/MSYS2/mingw en el PATH). objcopy/ar
+    se derivan del cc salvo que el config los fije explícitamente.
+    """
+    win_cfg = win_cfg or {}
+    cc = win_cfg.get("cc") or "x86_64-w64-mingw32-gcc"
+    if not have(cc) and not os.path.isabs(cc):
+        for cand in ("x86_64-w64-mingw32-gcc", "gcc", "cc"):
+            if have(cand):
+                cc = cand
+                break
+    objcopy = win_cfg.get("objcopy") or companion_tool(cc, "objcopy")
+    ar = win_cfg.get("ar") or companion_tool(cc, "ar")
+    return cc, objcopy, ar
+
+
+def find_windows_objdump(cc: str = "x86_64-w64-mingw32-gcc") -> str | None:
+    """Localiza un objdump utilizable (derivado del cc o el nativo)."""
+    for cand in (companion_tool(cc, "objdump"), "x86_64-w64-mingw32-objdump", "objdump"):
+        if have(cand):
+            return cand
+    return None
+
+
 def objcopy_binary_to_object_win(bin_path: str, obj_path: str,
                                  objcopy: str = "x86_64-w64-mingw32-objcopy") -> None:
     """Como objcopy_binary_to_object pero produciendo un objeto PE/COFF x64

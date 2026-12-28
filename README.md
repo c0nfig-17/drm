@@ -45,8 +45,10 @@ log** y respetan el modo **`audit` vs `enforce`**.
 
 ## Windows (PE) — resumen rápido
 
+Desde **Linux** (cross-compila; comprueba con `./drm doctor`):
+
 ```bash
-# toolchain: apt install mingw-w64   (comprueba con: ./drm doctor)
+# toolchain: apt install mingw-w64
 ./drm init --target windows -o drm.win.yaml --project mi-agente
 ./drm protect -i agente.exe -o agente.protegido.exe -c drm.win.yaml
 ./drm verify  -i agente.protegido.exe          # fugas + IAT (no ejecuta PE)
@@ -56,14 +58,29 @@ log** y respetan el modo **`audit` vs `enforce`**.
 ./drm protect-data -i datos.bin -o datos.drmc --key-out datos.key --emit-unwrap unwrap/
 ```
 
-Qué aporta frente a Linux, y cómo validarlo en Windows real:
+Desde **Windows nativo** (CMD/PowerShell, sin WSL): instala Python + un mingw-w64
+nativo (WinLibs o w64devkit) en el `PATH` y usa el lanzador `drm.cmd`:
+
+```bat
+drm doctor
+drm init --target windows -o drm.yaml --project mi-agente
+drm protect -i agente.exe -o agente.protegido.exe -c drm.yaml
+```
+
+```powershell
+.\scripts\validar_exe.ps1 agente.exe
+```
+
+Guía Windows nativa paso a paso, qué aporta frente a Linux y cómo validarlo:
 **[docs/windows.md](docs/windows.md)**. La validación funcional/anti-debug en
 Windows está en **[tests/windows/](tests/windows/)**.
 
 ## Requisitos
 
 - Linux x86-64, `gcc` o `clang`, `binutils` (`objcopy`, `strip`, `ar`).
-- Para el backend Windows: `mingw-w64` (`x86_64-w64-mingw32-gcc`, `-objcopy`, `-ar`).
+- Para el backend Windows: `mingw-w64`. En Linux, el cross
+  (`x86_64-w64-mingw32-gcc`, `-objcopy`, `-ar`); en Windows nativo, un GCC mingw
+  (WinLibs o w64devkit) con `gcc`/`objcopy`/`ar` en el `PATH` (autodetectado).
 - Python 3.9+ con `PyYAML`.
 - (Opcional) `strace` para las pruebas de bloqueo (solo Linux).
 

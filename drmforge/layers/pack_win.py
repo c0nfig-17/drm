@@ -117,8 +117,7 @@ def generate_win_gen_header(cfg: dict[str, Any], nonce: bytes, tag: bytes,
 def pack_windows(input_path: str, output_path: str, cfg: dict[str, Any],
                  log: BuildLogger, build_dir: str) -> dict[str, Any]:
     info: dict[str, Any] = {}
-    cc = cfg.get("windows", {}).get("cc", "x86_64-w64-mingw32-gcc")
-    objcopy = cc.replace("-gcc", "-objcopy")
+    cc, objcopy, _ar = toolchain.resolve_windows_tools(cfg.get("windows", {}))
     strip_enabled = cfg["controls"].get("win.post.strip", {}).get("enabled", True)
 
     with log.stage("pack-win", "leer binario de entrada") as st:

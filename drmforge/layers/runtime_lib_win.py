@@ -58,8 +58,7 @@ def generate_gen_header(cfg: dict[str, Any], path: str) -> dict[str, Any]:
 
 def genlib_win(cfg: dict[str, Any], out_lib: str, build_dir: str,
                log: BuildLogger, out_include_dir: str) -> dict[str, Any]:
-    cc = cfg.get("windows", {}).get("cc", "x86_64-w64-mingw32-gcc")
-    ar = cc.replace("-gcc", "-ar")
+    cc, _objcopy, ar = toolchain.resolve_windows_tools(cfg.get("windows", {}))
     os.makedirs(build_dir, exist_ok=True)
     info: dict[str, Any] = {}
 

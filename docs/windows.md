@@ -10,6 +10,68 @@ pensado para **elevar el coste** del reversing.
 > (syscalls directas, etc.), ni componentes de kernel. Solo auto-protección del
 > binario propio, bajo autorización.
 
+## Uso NATIVO en Windows (CMD / PowerShell, sin WSL)
+
+La herramienta corre en Windows directamente. Autodetecta el `gcc`/`objcopy`/`ar`
+del mingw-w64 que tengas en el `PATH` (no necesita el prefijo `x86_64-w64-mingw32-`).
+
+**Requisitos (una vez):**
+
+1. **Python 3** desde [python.org](https://www.python.org/downloads/) — en el
+   instalador marca **“Add python.exe to PATH”**. Luego:
+   ```
+   pip install pyyaml
+   ```
+2. **Un mingw-w64 nativo** (GCC para Windows), portable y sin instalador:
+   - [WinLibs](https://winlibs.com/) (UCRT) — descomprime y añade su `bin\` al `PATH`, o
+   - [w64devkit](https://github.com/skeeto/w64devkit/releases) — un único `.zip`.
+
+   Comprueba en una consola nueva:
+   ```
+   gcc --version
+   ```
+
+**Lanzar (desde la carpeta del proyecto, la que contiene `drmforge\`):**
+
+En **CMD**:
+```
+drm doctor
+```
+
+En **PowerShell** (o si prefieres ser explícito):
+```
+python -m drmforge doctor
+```
+
+`drm doctor` debe terminar en **“estado Windows: listo”**.
+
+**Proteger el `.exe`:**
+
+```
+drm init --target windows -o drm.yaml --project MiAgente
+```
+
+```
+drm protect -i MiAgente.exe -o MiAgente.protegido.exe -c drm.yaml
+```
+
+**Validación estática en una orden** (empaqueta + `verify` + prueba byte-a-byte;
+el binario no sale de tu equipo):
+
+PowerShell:
+```
+.\scripts\validar_exe.ps1 MiAgente.exe
+```
+
+CMD:
+```
+python scripts\validar_exe.py MiAgente.exe
+```
+
+En Windows nativo **sí puedes ejecutar** el binario protegido para la prueba
+funcional/anti-debug; en `tempfile` el payload descifrado es un fichero temporal
+transitorio, en `memory` no toca disco.
+
 ## Qué aporta frente al backend Linux
 
 | Técnica | Detalle |
